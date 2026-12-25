@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<!--
+    הלקוח של מערכת ניהול המשימות
+    דף אחד עם HTML, CSS ו JavaScript, שמדבר עם השרת בעזרת fetch
+    הדף רץ בתוך השרת בכתובת client, ולכן ה cookie של ההתחברות נשלח לבד
+-->
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ניהול משימות</title>
+    <style>
+        :root {
+            --purple: #8e6cc9;
+            --purple-dark: #6b4fa3;
+            --purple-light: #efe7fb;
+            --pink: #f6d6e8;
+            --bg: #faf7fd;
+            --text: #2f2640;
+            --muted: #7a7090;
+            --border: #e2d9f0;
+            --green: #d8f3e3;
+            --yellow: #fdf1c7;
+            --blue: #dcecfb;
+            --gray: #ecebef;
+            --red: #f9d9d9;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); }
+        .hidden { display: none !important; }
+
+        /* מסך ההתחברות */
+        #login-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, var(--pink), var(--purple-light)); }
+        .login-box { background: white; padding: 36px; border-radius: 16px; width: 340px;
+            box-shadow: 0 10px 30px rgba(107, 79, 163, 0.15); }
+        .login-box h1 { margin: 0 0 6px; color: var(--purple-dark); font-size: 26px; }
+        .login-box p { margin: 0 0 22px; color: var(--muted); }
+
+        /* פס עליון ולשוניות */
+        header { background: white; border-bottom: 1px solid var(--border); padding: 14px 28px;
+            display: flex; align-items: center; justify-content: space-between; }
+        header h1 { margin: 0; font-size: 20px; color: var(--purple-dark); }
+        .user-info { display: flex; align-items: center; gap: 12px; }
+        nav { display: flex; gap: 6px; padding: 14px 28px 0; }
+        nav button { background: transparent; color: var(--muted); border: none; border-bottom: 3px solid transparent;
+            border-radius: 0; padding: 10px 16px; font-size: 15px; }
+        nav button.active { color: var(--purple-dark); border-bottom-color: var(--purple); font-weight: bold; }
+        main { padding: 20px 28px 40px; max-width: 1200px; }
+        .card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+        .card h2 { margin: 0 0 14px; font-size: 17px; color: var(--purple-dark); }
+
+        /* טפסים וכפתורים */
+        label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+        input, select, textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
+            font-size: 14px; font-family: inherit; margin-bottom: 12px; background: white; }
+        textarea { resize: vertical; min-height: 60px; }
+        .form-row { display: flex; gap: 12px; flex-wrap: wrap; }
+        .form-row > div { flex: 1; min-width: 150px; }
+        button { background: var(--purple); color: white; border: none; padding: 9px 16px; border-radius: 8px;
+            font-size: 14px; cursor: pointer; font-family: inherit; }
+        button:hover { background: var(--purple-dark); }
+        button.light { background: var(--purple-light); color: var(--purple-dark); }
+        button.light:hover { background: #e0d3f5; }
+        button.danger { background: var(--red); color: #a33; }
+        button.small { padding: 5px 10px; font-size: 13px; }
+        .full { width: 100%; }
+
+        /* הודעות */
+        .message { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; }
+        .message.error { background: var(--red); color: #8a2a2a; }
+        .message.success { background: var(--green); color: #1f6b3e; }
+
+        /* טבלאות */
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th { text-align: right; color: var(--muted); font-weight: normal; font-size: 13px; padding: 8px;
+            border-bottom: 1px solid var(--border); }
+        td { padding: 10px 8px; border-bottom: 1px solid #f2edf8; vertical-align: middle; }
+        tr.clickable { cursor: pointer; }
+        tr.clickable:hover { background: #fbf8ff; }
+        tr.selected { background: var(--purple-light); }
+        .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+        /* תגיות צבעוניות */
+        .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; }
+        .status-open { background: var(--blue); }
+        .status-in_progress { background: var(--yellow); }
+        .status-done { background: var(--green); }
+        .status-closed { background: var(--gray); color: var(--muted); }
+        .priority-high { background: var(--red); }
+        .priority-medium { background: var(--yellow); }
+        .priority-low { background: var(--gray); }
+        .role { background: var(--pink); }
+
+        /* פרטי משימה ותגובות */
+        .details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
+        .details-grid div span { display: block; font-size: 12px; color: var(--muted); }
+        .comment { background: var(--bg); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+        .comment small { color: var(--muted); }
+
+        /* דוחות */
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+        .stat { border-radius: 12px; padding: 16px; text-align: center; }
+        .stat b { display: block; font-size: 30px; }
+        .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+        .bar-row .name { width: 90px; }
+        .bar-row .bar { height: 22px; background: linear-gradient(90deg, var(--purple), #c7a8f0); border-radius: 6px; }
+        .empty { color: var(--muted); text-align: center; padding: 20px; }
+    </style>
+</head>
+<body>
+
+<!-- מסך התחברות -->
+<div id="login-screen">
+    <div class="login-box">
+        <h1>ניהול משימות</h1>
+        <p>התחברי כדי להמשיך</p>
+        <div id="login-message"></div>
+        <form id="login-form">
+            <label>שם משתמש</label>
+            <input id="login-username" autocomplete="username" required>
+            <label>סיסמה</label>
+            <input id="login-password" type="password" autocomplete="current-password" required>
+            <button class="full" type="submit">התחברות</button>
+        </form>
+    </div>
+</div>
+
+<!-- המערכת אחרי התחברות -->
+<div id="app-screen" class="hidden">
+    <header>
+        <h1>ניהול משימות</h1>
+        <div class="user-info">
+            <span id="user-name"></span>
+            <span id="user-role" class="badge role"></span>
+            <button class="light small" id="logout-button">התנתקות</button>
+        </div>
+    </header>
+
+    <nav>
+        <button data-tab="tasks" class="active">משימות</button>
+        <button data-tab="projects">פרויקטים</button>
+        <button data-tab="reports">דוחות</button>
+        <button data-tab="users" id="users-tab-button" class="hidden">משתמשים</button>
+    </nav>
+
+    <main>
+        <div id="app-message"></div>
+
+        <!-- לשונית משימות -->
+        <section id="tab-tasks">
+            <div class="card admin-only">
+                <h2>משימה חדשה</h2>
+                <form id="task-form">
+                    <div class="form-row">
+                        <div><label>כותרת</label><input id="task-title" maxlength="150" required></div>
+                        <div><label>פרויקט</label><select id="task-project" required></select></div>
+                        <div>
+                            <label>עדיפות</label>
+                            <select id="task-priority">
+                                <option value="low">נמוכה</option>
+                                <option value="medium" selected>בינונית</option>
+                                <option value="high">גבוהה</option>
+                            </select>
+                        </div>
+                        <div><label>תאריך יעד</label><input id="task-due" type="date"></div>
+                    </div>
+                    <label>תיאור</label>
+                    <textarea id="task-description" maxlength="1000"></textarea>
+                    <button type="submit">יצירת משימה</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>חיפוש וסינון</h2>
+                <div class="form-row">
+                    <div><label>טקסט בכותרת</label><input id="filter-text" placeholder="למשל: page"></div>
+                    <div>
+                        <label>סטטוס</label>
+                        <select id="filter-status">
+                            <option value="">הכול</option>
+                            <option value="open">פתוחה</option>
+                            <option value="in_progress">בביצוע</option>
+                            <option value="done">הסתיימה</option>
+                            <option value="closed">סגורה</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>עדיפות</label>
+                        <select id="filter-priority">
+                            <option value="">הכול</option>
+                            <option value="low">נמוכה</option>
+                            <option value="medium">בינונית</option>
+                            <option value="high">גבוהה</option>
+                        </select>
+                    </div>
+                    <div class="admin-only"><label>אחראי</label><select id="filter-assignee"></select></div>
+                </div>
+                <div class="actions">
+                    <button id="search-button">חיפוש</button>
+                    <button class="light" id="clear-button">ניקוי</button>
+                    <button class="light developer-only" id="my-tasks-button">המשימות שלי</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 id="tasks-title">כל המשימות</h2>
+                <table>
+                    <thead>
+                    <tr>
+                        <th>#</th><th>כותרת</th><th>פרויקט</th><th>עדיפות</th>
+                        <th>סטטוס</th><th>אחראי</th><th>תאריך יעד</th><th>פעולות</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tasks-body"></tbody>
+                </table>
+            </div>
+
+            <div class="card hidden" id="task-details"></div>
+        </section>
+
+        <!-- לשונית פרויקטים -->
+        <section id="tab-projects" class="hidden">
+            <div class="card admin-only">
+                <h2>פרויקט חדש</h2>
+                <form id="project-form">
+                    <div class="form-row">
+                        <div><label>שם</label><input id="project-name" maxlength="100" required></div>
+                        <div><label>תיאור</label><input id="project-description" maxlength="500"></div>
+                    </div>
+                    <button type="submit">יצירת פרויקט</button>
+                </form>
+            </div>
+            <div class="card">
+                <h2>כל הפרויקטים</h2>
+                <table>
+                    <thead>
+                    <tr><th>#</th><th>שם</th><th>תיאור</th><th>משימות</th><th>נוצר בתאריך</th></tr>
+                    </thead>
+                    <tbody id="projects-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- לשונית דוחות -->
+        <section id="tab-reports" class="hidden">
+            <div class="card"><h2>משימות לפי סטטוס</h2><div class="stats" id="status-stats"></div></div>
+            <div class="card"><h2>זמן סגירה ממוצע</h2><div id="average-close"></div></div>
+            <div class="card"><h2>משימות לפי אחראי</h2><div id="developer-bars"></div></div>
+        </section>
+
+        <!-- לשונית משתמשים, רק למנהל -->
+        <section id="tab-users" class="hidden">
+            <div class="card">
+                <h2>משתמש חדש</h2>
+                <form id="user-form">
+                    <div class="form-row">
+                        <div><label>שם משתמש, באנגלית בלבד</label><input id="new-username" maxlength="50" required></div>
+                        <div><label>סיסמה, לפחות 8 תווים</label><input id="new-password" type="password" minlength="8" maxlength="72" required></div>
+                        <div><label>שם מלא</label><input id="new-full-name" maxlength="100" required></div>
+                        <div>
+                            <label>תפקיד</label>
+                            <select id="new-role">
+                                <option value="developer">מפתח</option>
+                                <option value="viewer">צופה</option>
+                                <option value="admin">מנהל</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit">יצירת משתמש</button>
+                </form>
+            </div>
+            <div class="card">
+                <h2>כל המשתמשים</h2>
+                <table>
+                    <thead>
+                    <tr><th>#</th><th>שם משתמש</th><th>שם מלא</th><th>תפקיד</th><th>פעולות</th></tr>
+                    </thead>
+                    <tbody id="users-body"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script>
+    // שמות בעברית לערכים שמגיעים מהשרת
+    const STATUS = {open: "פתוחה", in_progress: "בביצוע", done: "הסתיימה", closed: "סגורה"};
+    const PRIORITY = {low: "נמוכה", medium: "בינונית", high: "גבוהה"};
+    const ROLE = {admin: "מנהל", developer: "מפתח", viewer: "צופה"};
+
+    // מה שהלקוח זוכר בזמן שהדף פתוח
+    let me = null;
+    let projects = [];
+    let users = [];
+    let selectedTaskId = null;
+    // האם עכשיו מוצגות רק המשימות שלי
+    let showingMine = false;
+
+    // ---------- עזרים ----------
+
+    // שולחת בקשה לשרת ומחזירה את התשובה, ואם יש שגיאה זורקת אותה עם ההודעה מהשרת
+    async function api(method, url, body) {
+        const options = {method: method, headers: {}};
+        if (body !== undefined) {
+            options.headers["Content-Type"] = "application/json";
+            options.body = JSON.stringify(body);
+        }
+        const response = await fetch(url, options);
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (e) {
+            data = null;
+        }
+        if (!response.ok) {
+            // הטוקן פג תוקף באמצע עבודה, חוזרים למסך ההתחברות
+            if (response.status === 401 && url !== "/login" && me !== null) {
+                showLogin("החיבור פג, צריך להתחבר שוב");
+            }
+            throw new Error(errorText(data, response.status));
+        }
+        return data;
+    }
+
+    // הופכת את השגיאה מהשרת לטקסט קריא
+    function errorText(data, status) {
+        if (data && typeof data.detail === "string") {
+            return data.detail;
+        }
+        // שגיאה 422 של pydantic מגיעה כרשימה
+        if (data && Array.isArray(data.detail)) {
+            return data.detail.map(d => d.msg.replace("Value error, ", "")).join(", ");
+        }
+        return "Error " + status;
+    }
+
+    // מגינה מתוכן שמשתמש כתב, כדי שלא ירוץ כקוד בדף
+    function esc(text) {
+        if (text === null || text === undefined) {
+            return "";
+        }
+        return String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    }
+
+    // הופכת תאריך מהשרת לתאריך בפורמט ישראלי
+    function formatDate(value) {
+        if (!value) {
+            return "";
+        }
+        return String(value).slice(0, 10).split("-").reverse().join("/");
+    }
+
+    // מציגה הודעה למעלה, ומעלימה אותה אחרי כמה שניות
+    function showMessage(text, type) {
+        const box = document.getElementById("app-message");
+        box.innerHTML = `<div class="message ${type}">${esc(text)}</div>`;
+        setTimeout(() => box.innerHTML = "", 4000);
+    }
+
+    // מחזירה שם של משתמש לפי המספר שלו
+    function userName(id) {
+        if (id === null || id === undefined) {
+            return "";
+        }
+        if (me && id === me.id) {
+            return "אני";
+        }
+        const user = users.find(u => u.id === id);
+        return user ? user.username : "משתמש " + id;
+    }
+
+    // מחזירה שם של פרויקט לפי המספר שלו
+    function projectName(id) {
+        const project = projects.find(p => p.id === id);
+        return project ? project.name : "פרויקט " + id;
+    }
+
+    // ---------- התחברות ----------
+
+    // מציגה את מסך ההתחברות
+    function showLogin(text) {
+        me = null;
+        document.getElementById("app-screen").classList.add("hidden");
+        document.getElementById("login-screen").classList.remove("hidden");
+        document.getElementById("login-message").innerHTML =
+            text ? `<div class="message error">${esc(text)}</div>` : "";
+    }
+
+    // התחברות: שולחים שם וסיסמה, והשרת שם cookie
+    document.getElementById("login-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+            await api("POST", "/login", {
+                username: document.getElementById("login-username").value,
+                password: document.getElementById("login-password").value
+            });
+            document.getElementById("login-password").value = "";
+            await startApp();
+        } catch (error) {
+            document.getElementById("login-message").innerHTML =
+                `<div class="message error">${esc(error.message)}</div>`;
+        }
+    });
+
+    // התנתקות: השרת מוחק את ה cookie
+    document.getElementById("logout-button").addEventListener("click", async () => {
+        await api("POST", "/logout");
+        showLogin();
+    });
+
+    // אחרי התחברות: מבררים מי מחובר ומציגים את המערכת לפי התפקיד
+    async function startApp() {
+        me = await api("GET", "/me");
+        document.getElementById("login-screen").classList.add("hidden");
+        document.getElementById("app-screen").classList.remove("hidden");
+        document.getElementById("user-name").textContent = me.full_name;
+        document.getElementById("user-role").textContent = ROLE[me.role];
+
+        // מסתירים כפתורים שלא שייכים לתפקיד
+        document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hidden", me.role !== "admin"));
+        document.querySelectorAll(".developer-only").forEach(el => el.classList.toggle("hidden", me.role !== "developer"));
+        document.getElementById("users-tab-button").classList.toggle("hidden", me.role !== "admin");
+
+        // רק מנהל יכול לראות את רשימת המשתמשים
+        users = me.role === "admin" ? await api("GET", "/users") : [];
+        fillAssigneeFilter();
+
+        await loadProjects();
+        showTab("tasks");
+    }
+
+    // ---------- לשוניות ----------
+
+    // מציגה לשונית אחת ומסתירה את השאר
+    function showTab(name) {
+        document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+        document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "tab-" + name));
+        if (name === "tasks") loadTasks();
+        if (name === "projects") loadProjects();
+        if (name === "reports") loadReports();
+        if (name === "users") loadUsers();
+    }
+
+    document.querySelectorAll("nav button").forEach(button => {
+        button.addEventListener("click", () => showTab(button.dataset.tab));
+    });
+
+    // ---------- משימות ----------
+
+    // ממלאת את רשימת האחראים בסינון, רק מפתחים
+    function fillAssigneeFilter() {
+        const select = document.getElementById("filter-assignee");
+        select.innerHTML = `<option value="">הכול</option>` + users
+            .filter(u => u.role === "developer")
+            .map(u => `<option value="${u.id}">${esc(u.username)}</option>`)
+            .join("");
+    }
+
+    // מביאה משימות מהשרת לפי הסינון ומציגה אותן
+    async function loadTasks(onlyMine) {
+        try {
+            showingMine = Boolean(onlyMine);
+            let tasks;
+            if (onlyMine) {
+                tasks = await api("GET", "/tasks/my");
+                document.getElementById("tasks-title").textContent = "המשימות שלי";
+            } else {
+                // בונים את הפרמטרים אחרי סימן השאלה, רק מה שמולא
+                const params = new URLSearchParams();
+                const text = document.getElementById("filter-text").value.trim();
+                const status = document.getElementById("filter-status").value;
+                const priority = document.getElementById("filter-priority").value;
+                const assignee = document.getElementById("filter-assignee").value;
+                if (text) params.append("text", text);
+                if (status) params.append("status", status);
+                if (priority) params.append("priority", priority);
+                if (assignee) params.append("assigned_to", assignee);
+                tasks = await api("GET", "/tasks?" + params.toString());
+                document.getElementById("tasks-title").textContent = "משימות (" + tasks.length + ")";
+            }
+            renderTasks(tasks);
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // מציירת את טבלת המשימות
+    function renderTasks(tasks) {
+        const body = document.getElementById("tasks-body");
+        if (tasks.length === 0) {
+            body.innerHTML = `<tr><td colspan="8" class="empty">אין משימות להצגה</td></tr>`;
+            return;
+        }
+        body.innerHTML = tasks.map(t => `
+            <tr class="clickable ${t.id === selectedTaskId ? "selected" : ""}" data-id="${t.id}">
+                <td>${t.id}</td>
+                <td>${esc(t.title)}</td>
+                <td>${esc(projectName(t.project_id))}</td>
+                <td><span class="badge priority-${t.priority}">${PRIORITY[t.priority]}</span></td>
+                <td><span class="badge status-${t.status}">${STATUS[t.status]}</span></td>
+                <td>${esc(userName(t.assigned_to))}</td>
+                <td>${formatDate(t.due_date)}</td>
+                <td><div class="actions">${actionButtons(t)}</div></td>
+            </tr>`).join("");
+
+        // לחיצה על שורה פותחת את הפרטים, אבל לא כשלוחצים על כפתור
+        body.querySelectorAll("tr.clickable").forEach(row => {
+            row.addEventListener("click", (event) => {
+                if (event.target.tagName !== "BUTTON") {
+                    openTask(Number(row.dataset.id));
+                }
+            });
+        });
+        body.querySelectorAll("button[data-action]").forEach(button => {
+            button.addEventListener("click", () => taskAction(button.dataset.action, Number(button.dataset.id)));
+        });
+    }
+
+    // מחליטה אילו כפתורים להציג למשימה, לפי התפקיד והסטטוס
+    function actionButtons(task) {
+        if (me.role === "developer" && task.status === "open") {
+            return `<button class="small" data-action="take" data-id="${task.id}">לקחת</button>`;
+        }
+        if (me.role === "developer" && task.status === "in_progress" && task.assigned_to === me.id) {
+            return `<button class="small" data-action="finish" data-id="${task.id}">סיימתי</button>`;
+        }
+        if (me.role === "admin" && task.status === "done") {
+            return `<button class="small" data-action="approve" data-id="${task.id}">אישור וסגירה</button>`;
+        }
+        return "";
+    }
+
+    // לקחת, לסיים או לאשר משימה
+    async function taskAction(action, taskId) {
+        const texts = {take: "המשימה נלקחה", finish: "המשימה סומנה כגמורה", approve: "המשימה אושרה ונסגרה"};
+        try {
+            await api("POST", `/tasks/${taskId}/${action}`);
+            showMessage(texts[action], "success");
+            await loadTasks(showingMine);
+            if (selectedTaskId === taskId) {
+                await openTask(taskId);
+            }
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // פותחת את הפרטים של משימה, יחד עם התגובות שלה
+    async function openTask(taskId) {
+        try {
+            const task = await api("GET", `/tasks/${taskId}`);
+            const comments = await api("GET", `/tasks/${taskId}/comments`);
+            selectedTaskId = taskId;
+            document.querySelectorAll("#tasks-body tr").forEach(r => r.classList.toggle("selected", Number(r.dataset.id) === taskId));
+
+            const box = document.getElementById("task-details");
+            box.classList.remove("hidden");
+            box.innerHTML = `
+                <h2>משימה ${task.id}: ${esc(task.title)}</h2>
+                <div class="details-grid">
+                    <div><span>פרויקט</span>${esc(projectName(task.project_id))}</div>
+                    <div><span>סטטוס</span><span class="badge status-${task.status}">${STATUS[task.status]}</span></div>
+                    <div><span>עדיפות</span><span class="badge priority-${task.priority}">${PRIORITY[task.priority]}</span></div>
+                    <div><span>אחראי</span>${esc(userName(task.assigned_to)) || "עוד לא נלקחה"}</div>
+                    <div><span>תאריך יעד</span>${formatDate(task.due_date) || "אין"}</div>
+                    <div><span>נוצרה</span>${formatDate(task.created_at)}</div>
+                    <div><span>נסגרה</span>${formatDate(task.closed_at) || "עוד לא"}</div>
+                </div>
+                <p>${esc(task.description) || "<i>אין תיאור</i>"}</p>
+                ${me.role === "admin" && task.status !== "closed" ? editForm(task) : ""}
+                <h2>תגובות (${comments.length})</h2>
+                ${comments.length === 0 ? `<div class="empty">אין עדיין תגובות</div>` : comments.map(c => `
+                    <div class="comment">
+                        <b>${esc(c.username)}</b> <small>${formatDate(c.created_at)}</small>
+                        <div>${esc(c.content)}</div>
+                    </div>`).join("")}
+                <form id="comment-form">
+                    <textarea id="comment-content" maxlength="1000" placeholder="כתבי תגובה" required></textarea>
+                    <button type="submit">הוספת תגובה</button>
+                    <button type="button" class="light" id="close-details">סגירה</button>
+                </form>`;
+
+            document.getElementById("comment-form").addEventListener("submit", (event) => addComment(event, taskId));
+            document.getElementById("close-details").addEventListener("click", closeTask);
+            const edit = document.getElementById("edit-form");
+            if (edit) {
+                edit.addEventListener("submit", (event) => saveTask(event, taskId));
+            }
+            box.scrollIntoView({behavior: "smooth"});
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // טופס עריכה למנהל, ממולא בפרטים הנוכחיים
+    function editForm(task) {
+        const options = Object.keys(PRIORITY).map(p =>
+            `<option value="${p}" ${p === task.priority ? "selected" : ""}>${PRIORITY[p]}</option>`).join("");
+        return `
+            <h2>עריכת משימה</h2>
+            <form id="edit-form">
+                <div class="form-row">
+                    <div><label>כותרת</label><input id="edit-title" maxlength="150" value="${esc(task.title)}" required></div>
+                    <div><label>עדיפות</label><select id="edit-priority">${options}</select></div>
+                    <div><label>תאריך יעד</label><input id="edit-due" type="date" value="${task.due_date ? String(task.due_date).slice(0, 10) : ""}"></div>
+                </div>
+                <label>תיאור</label>
+                <textarea id="edit-description" maxlength="1000">${esc(task.description)}</textarea>
+                <button type="submit">שמירת שינויים</button>
+            </form>`;
+    }
+
+    // סוגרת את חלון הפרטים
+    function closeTask() {
+        selectedTaskId = null;
+        document.getElementById("task-details").classList.add("hidden");
+        document.querySelectorAll("#tasks-body tr").forEach(r => r.classList.remove("selected"));
+    }
+
+    // שומרת עריכה של משימה
+    async function saveTask(event, taskId) {
+        event.preventDefault();
+        const due = document.getElementById("edit-due").value;
+        try {
+            await api("PUT", `/tasks/${taskId}`, {
+                title: document.getElementById("edit-title").value,
+                description: document.getElementById("edit-description").value || null,
+                priority: document.getElementById("edit-priority").value,
+                due_date: due ? due + "T00:00:00" : null
+            });
+            showMessage("המשימה עודכנה", "success");
+            await loadTasks(showingMine);
+            await openTask(taskId);
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // מוסיפה תגובה למשימה
+    async function addComment(event, taskId) {
+        event.preventDefault();
+        try {
+            await api("POST", `/tasks/${taskId}/comments`, {
+                content: document.getElementById("comment-content").value
+            });
+            await openTask(taskId);
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // מנהל יוצר משימה חדשה
+    document.getElementById("task-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const due = document.getElementById("task-due").value;
+        try {
+            await api("POST", "/tasks", {
+                title: document.getElementById("task-title").value,
+                description: document.getElementById("task-description").value || null,
+                priority: document.getElementById("task-priority").value,
+                due_date: due ? due + "T00:00:00" : null,
+                project_id: Number(document.getElementById("task-project").value)
+            });
+            event.target.reset();
+            showMessage("המשימה נוצרה", "success");
+            await loadTasks();
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    });
+
+    // כפתורי החיפוש
+    document.getElementById("search-button").addEventListener("click", () => loadTasks());
+    document.getElementById("my-tasks-button").addEventListener("click", () => loadTasks(true));
+    document.getElementById("clear-button").addEventListener("click", () => {
+        ["filter-text", "filter-status", "filter-priority", "filter-assignee"].forEach(id => document.getElementById(id).value = "");
+        loadTasks();
+    });
+    document.getElementById("filter-text").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") loadTasks();
+    });
+
+    // ---------- פרויקטים ----------
+
+    // מביאה את הפרויקטים, ממלאת את הטבלה ואת הבחירה בטופס המשימה
+    async function loadProjects() {
+        try {
+            projects = await api("GET", "/projects");
+            const allTasks = await api("GET", "/tasks");
+            const body = document.getElementById("projects-body");
+            body.innerHTML = projects.length === 0
+                ? `<tr><td colspan="5" class="empty">אין פרויקטים</td></tr>`
+                : projects.map(p => `
+                    <tr>
+                        <td>${p.id}</td>
+                        <td>${esc(p.name)}</td>
+                        <td>${esc(p.description)}</td>
+                        <td>${allTasks.filter(t => t.project_id === p.id).length}</td>
+                        <td>${formatDate(p.created_at)}</td>
+                    </tr>`).join("");
+            document.getElementById("task-project").innerHTML = projects
+                .map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // מנהל יוצר פרויקט חדש
+    document.getElementById("project-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+            await api("POST", "/projects", {
+                name: document.getElementById("project-name").value,
+                description: document.getElementById("project-description").value || null
+            });
+            event.target.reset();
+            showMessage("הפרויקט נוצר", "success");
+            await loadProjects();
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    });
+
+    // ---------- דוחות ----------
+
+    // מביאה את הדוח ומציירת אותו
+    async function loadReports() {
+        try {
+            const report = await api("GET", "/reports");
+            const colors = {open: "var(--blue)", in_progress: "var(--yellow)", done: "var(--green)", closed: "var(--gray)"};
+            document.getElementById("status-stats").innerHTML = Object.entries(report.tasks_by_status).map(([status, count]) => `
+                <div class="stat" style="background: ${colors[status]}"><b>${count}</b>${STATUS[status]}</div>`).join("");
+
+            const hours = report.average_close_hours;
+            document.getElementById("average-close").innerHTML = hours === null
+                ? `<div class="empty">עוד אין משימות סגורות</div>`
+                : `<div class="stat" style="background: var(--purple-light)">
+                       <b>${(hours / 24).toFixed(1)} ימים</b>${hours} שעות בממוצע מיצירה ועד סגירה
+                   </div>`;
+
+            const developers = Object.entries(report.tasks_by_developer).sort((a, b) => b[1] - a[1]);
+            const max = Math.max(1, ...developers.map(d => d[1]));
+            document.getElementById("developer-bars").innerHTML = developers.length === 0
+                ? `<div class="empty">אף משימה עוד לא נלקחה</div>`
+                : developers.map(([name, count]) => `
+                    <div class="bar-row">
+                        <span class="name">${esc(name)}</span>
+                        <div class="bar" style="width: ${count / max * 70}%"></div>
+                        <span>${count}</span>
+                    </div>`).join("");
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // ---------- משתמשים ----------
+
+    // מביאה את המשתמשים ומציירת את הטבלה
+    async function loadUsers() {
+        try {
+            users = await api("GET", "/users");
+            fillAssigneeFilter();
+            document.getElementById("users-body").innerHTML = users.map(u => {
+                const options = Object.keys(ROLE).map(r =>
+                    `<option value="${r}" ${r === u.role ? "selected" : ""}>${ROLE[r]}</option>`).join("");
+                return `
+                    <tr>
+                        <td>${u.id}</td>
+                        <td>${esc(u.username)}</td>
+                        <td>${esc(u.full_name)}</td>
+                        <td><select data-role-for="${u.id}" style="margin: 0">${options}</select></td>
+                        <td><div class="actions">
+                            <button class="small light" data-save="${u.id}">שמירה</button>
+                            ${u.id !== me.id ? `<button class="small danger" data-delete="${u.id}">מחיקה</button>` : ""}
+                        </div></td>
+                    </tr>`;
+            }).join("");
+
+            document.querySelectorAll("button[data-save]").forEach(b =>
+                b.addEventListener("click", () => saveUserRole(Number(b.dataset.save))));
+            document.querySelectorAll("button[data-delete]").forEach(b =>
+                b.addEventListener("click", () => deleteUser(Number(b.dataset.delete))));
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // שומרת תפקיד חדש למשתמש
+    async function saveUserRole(userId) {
+        const user = users.find(u => u.id === userId);
+        const role = document.querySelector(`select[data-role-for="${userId}"]`).value;
+        try {
+            await api("PUT", `/users/${userId}`, {full_name: user.full_name, role: role});
+            showMessage("המשתמש עודכן", "success");
+            await loadUsers();
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // מוחקת משתמש, אחרי אישור
+    async function deleteUser(userId) {
+        const user = users.find(u => u.id === userId);
+        if (!confirm("למחוק את " + user.username + "?")) {
+            return;
+        }
+        try {
+            await api("DELETE", `/users/${userId}`);
+            showMessage("המשתמש נמחק", "success");
+            await loadUsers();
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    }
+
+    // מנהל יוצר משתמש חדש
+    document.getElementById("user-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+            await api("POST", "/users", {
+                username: document.getElementById("new-username").value,
+                password: document.getElementById("new-password").value,
+                full_name: document.getElementById("new-full-name").value,
+                role: document.getElementById("new-role").value
+            });
+            event.target.reset();
+            showMessage("המשתמש נוצר", "success");
+            await loadUsers();
+        } catch (error) {
+            showMessage(error.message, "error");
+        }
+    });
+
+    // ---------- התחלה ----------
+
+    // כשהדף נפתח, בודקים אם כבר מחוברים, ואם לא מציגים התחברות
+    startApp().catch(() => showLogin());
+</script>
+</body>
+</html>
