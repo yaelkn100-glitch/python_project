@@ -56,7 +56,7 @@ async def set_task_history(task_id, status, assigned_to, created_at, closed_at):
 
 # יוצרת את כל הנתונים
 async def main():
-    admin_id = (await get_user_by_username("rachel"))["id"]
+    admin_id = await ensure_user("rachel", "Rachel Levi", "admin")
     dev_ids = [await ensure_user(u, name, "developer") for u, name in DEVELOPERS]
     for u, name in VIEWERS:
         await ensure_user(u, name, "viewer")
